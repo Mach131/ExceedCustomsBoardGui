@@ -40,6 +40,7 @@ BGUI_INSERT_SCRIPT = "====BGUI_SCRIPT===="
 PARSEDICT_NICKNAME = "board_nickname"
 PARSEDICT_IMAGE_URL = "board_image_url"
 PARSEDICT_BUTTON_WIDTH = "default_button_width"
+PARSEDICT_BUTTON_HEIGHT = "default_button_height"
 PARSEDICT_CHAR_DEFS = "char_defs"
 PARSEDICT_CHAR_COORDS = "char_coords"
 PARSEDICT_CHAR_RESIZE = "char_resize"
@@ -291,143 +292,157 @@ class BoardImageUpload(qw.QWidget):
         if self.pixmap is not None:
             self.clear_callback()
         
-        with open(filename, 'r', encoding='utf-8') as f:
-            board_json = json.load(f)["ObjectStates"][0]
-            board_nickname = board_json["Nickname"]
-            board_image_url = board_json["CustomImage"]["ImageURL"]
+        try:
+            with open(filename, 'r', encoding='utf-8') as f:
+                board_json = json.load(f)["ObjectStates"][0]
+                board_nickname = board_json["Nickname"]
+                board_image_url = board_json["CustomImage"]["ImageURL"]
 
-            board_script : str = board_json["LuaScript"].split(BGUI_SECTION_PREAMBLE)[1]
-            board_script_preamble, board_script = board_script.split(BGUI_SECTION_DEFINITIONS)
-            board_script_definitions, board_script = board_script.split(BGUI_SECTION_COORDINATES)
-            board_script_coordinates, board_script = board_script.split(BGUI_SECTION_RESIZE)
-            board_script_resize, board_script = board_script.split(BGUI_SECTION_TOOLTIPS)
-            board_script_tooltips, board_script = board_script.split(BGUI_SECTION_COLLECTIONS)
-            board_script_collections, board_script = board_script.split(BGUI_SECTION_JSONS)
-            board_script_jsons, board_script = board_script.split(BGUI_SECTION_BODY)
+                board_script : str = board_json["LuaScript"].split(BGUI_SECTION_PREAMBLE)[1]
+                board_script_preamble, board_script = board_script.split(BGUI_SECTION_DEFINITIONS)
+                board_script_definitions, board_script = board_script.split(BGUI_SECTION_COORDINATES)
+                board_script_coordinates, board_script = board_script.split(BGUI_SECTION_RESIZE)
+                board_script_resize, board_script = board_script.split(BGUI_SECTION_TOOLTIPS)
+                board_script_tooltips, board_script = board_script.split(BGUI_SECTION_COLLECTIONS)
+                board_script_collections, board_script = board_script.split(BGUI_SECTION_JSONS)
+                board_script_jsons, board_script = board_script.split(BGUI_SECTION_BODY)
 
-            parse_version = 0
-            
-            parse_dict = {PARSEDICT_NICKNAME: board_nickname, PARSEDICT_IMAGE_URL: board_image_url}
-            for line in board_script_preamble.strip().splitlines():
-                ls = line.strip()
-                if ls.startswith(BOARD_VERSION_PREFIX):
-                    value = int(ls[len(BOARD_VERSION_PREFIX):].strip())
-                    parse_version = value
-                if ls.startswith("button_width"):
-                    uncommented_value = ls.split("--")[0]
-                    value = int(uncommented_value.split("=")[1].strip())
-                    parse_dict[PARSEDICT_BUTTON_WIDTH] = value
+                parse_version = 0
+                
+                parse_dict = {PARSEDICT_NICKNAME: board_nickname, PARSEDICT_IMAGE_URL: board_image_url}
+                for line in board_script_preamble.strip().splitlines():
+                    ls = line.strip()
+                    if ls.startswith(BOARD_VERSION_PREFIX):
+                        value = int(ls[len(BOARD_VERSION_PREFIX):].strip())
+                        parse_version = value
+                    if ls.startswith("button_width"):
+                        uncommented_value = ls.split("--")[0]
+                        value = int(uncommented_value.split("=")[1].strip())
+                        parse_dict[PARSEDICT_BUTTON_WIDTH] = value
+                        if PARSEDICT_BUTTON_HEIGHT not in parse_dict:
+                            parse_dict[PARSEDICT_BUTTON_HEIGHT] = value
+                    if ls.startswith("button_height"):
+                        uncommented_value = ls.split("--")[0]
+                        value = int(uncommented_value.split("=")[1].strip())
+                        parse_dict[PARSEDICT_BUTTON_HEIGHT] = value
 
-            char_defs = []
-            for line in board_script_definitions.strip().splitlines():
-                ls = line.strip().split('=', 1)
-                if len(ls) == 2:
-                    char_defs.append(ls[0].strip())
-            parse_dict[PARSEDICT_CHAR_DEFS] = char_defs
+                char_defs = []
+                for line in board_script_definitions.strip().splitlines():
+                    ls = line.strip().split('=', 1)
+                    if len(ls) == 2:
+                        char_defs.append(ls[0].strip())
+                parse_dict[PARSEDICT_CHAR_DEFS] = char_defs
 
-            char_coord_dict = {}
-            for line in board_script_coordinates.strip().splitlines()[1:]:
-                if line.startswith('--'):
-                    continue
-                ls = line.strip().split('=', 1)
-                if ls[0].strip() == 'character_coordinate_map':
-                    continue
-                if len(ls) == 2:
-                    char = ls[0].strip()
-                    coords = ls[1].replace('{', '').replace('}', '').split(',')
-                    char_coord_dict[char] = (int(coords[0].strip()), int(coords[1].strip()))
-            parse_dict[PARSEDICT_CHAR_COORDS] = char_coord_dict
+                char_coord_dict = {}
+                for line in board_script_coordinates.strip().splitlines()[1:]:
+                    if line.startswith('--'):
+                        continue
+                    ls = line.strip().split('=', 1)
+                    if ls[0].strip() == 'character_coordinate_map':
+                        continue
+                    if len(ls) == 2:
+                        char = ls[0].strip()
+                        coords = ls[1].replace('{', '').replace('}', '').split(',')
+                        char_coord_dict[char] = (int(coords[0].strip()), int(coords[1].strip()))
+                parse_dict[PARSEDICT_CHAR_COORDS] = char_coord_dict
 
-            char_resize_dict = {}
-            for line in board_script_resize.strip().splitlines()[1:]:
-                if line.startswith('--'):
-                    continue
-                ls = line.strip().split('=', 1)
-                if ls[0].strip() == 'button_resize_map':
-                    continue
-                if len(ls) == 2:
-                    char = ls[0].strip()
-                    coords = ls[1].replace('{', '').replace('}', '').split(',')
-                    char_resize_dict[char] = (float(coords[0].strip()), float(coords[1].strip()))
-            parse_dict[PARSEDICT_CHAR_RESIZE] = char_resize_dict
+                char_resize_dict = {}
+                for line in board_script_resize.strip().splitlines()[1:]:
+                    if line.startswith('--'):
+                        continue
+                    ls = line.strip().split('=', 1)
+                    if ls[0].strip() == 'button_resize_map':
+                        continue
+                    if len(ls) == 2:
+                        char = ls[0].strip()
+                        coords = ls[1].replace('{', '').replace('}', '').split(',')
+                        char_resize_dict[char] = (float(coords[0].strip()), float(coords[1].strip()))
+                parse_dict[PARSEDICT_CHAR_RESIZE] = char_resize_dict
 
-            char_tooltip_dict = {}
-            for line in board_script_tooltips.strip().splitlines()[1:]:
-                if line.startswith('--'):
-                    continue
-                ls = line.strip().split('=', 1)
-                if ls[0].strip() == 'character_tooltip_map':
-                    continue
-                if len(ls) == 2:
-                    char = ls[0].strip()
-                    tooltip = ls[1].strip(' ,')[1:-1]
-                    char_tooltip_dict[char] = tooltip
-            parse_dict[PARSEDICT_CHAR_TOOLTIPS] = char_tooltip_dict
+                char_tooltip_dict = {}
+                for line in board_script_tooltips.strip().splitlines()[1:]:
+                    if line.startswith('--'):
+                        continue
+                    ls = line.strip().split('=', 1)
+                    if ls[0].strip() == 'character_tooltip_map':
+                        continue
+                    if len(ls) == 2:
+                        char = ls[0].strip()
+                        tooltip = ls[1].strip(' ,')[1:-1]
+                        char_tooltip_dict[char] = tooltip
+                parse_dict[PARSEDICT_CHAR_TOOLTIPS] = char_tooltip_dict
 
-            char_collection_dict = {}
-            current_collection_char = ""
-            current_collection_string = ""
-            scanning_group = False
-            for line in board_script_collections.strip().splitlines()[1:]:
-                if scanning_group:
-                    new_line = line.strip()
-                    if new_line.startswith("characters =") or new_line.startswith("sequence ="):
-                        for char in parse_dict[PARSEDICT_CHAR_DEFS]:
-                            new_line = new_line.replace(char, f'"{char}"')
-                    elif new_line == "color_string = [[{":
-                        new_line = "color_string = {"
-                    elif new_line.startswith("}]]"):
-                        new_line = "}" + (',' if new_line[-1] == ',' else '')
-                    current_collection_string += new_line
+                char_collection_dict = {}
+                current_collection_char = ""
+                current_collection_string = ""
+                scanning_group = False
+                for line in board_script_collections.strip().splitlines()[1:]:
+                    if scanning_group:
+                        new_line = line.strip()
+                        if new_line.startswith("characters =") or new_line.startswith("sequence ="):
+                            for char in parse_dict[PARSEDICT_CHAR_DEFS]:
+                                # done this way to avoid replacing substrings hopefully
+                                new_line = new_line.replace(char + ',', f'"{char}",')
+                                new_line = new_line.replace(char + '}', f'"{char}"}}')
+                        elif new_line == "color_string = [[{":
+                            new_line = "color_string = {"
+                        elif new_line.startswith("}]]"):
+                            new_line = "}" + (',' if new_line[-1] == ',' else '')
+                        current_collection_string += new_line
 
-                if line.startswith('\t') and not line.startswith('\t\t'):
-                    if not scanning_group:
-                        ls = line.strip().split('=', 1)
-                        if len(ls) == 2:
-                            scanning_group = True
-                            current_collection_char = ls[0].strip()
-                            current_collection_string = ls[1].strip()
-                    else:
-                        if current_collection_string[-1] == ',':
-                            current_collection_string = current_collection_string[:-1]
-                        for color_prefix in ('"r": ', '"g": ', '"b": '):
-                            current_collection_string = current_collection_string.replace(color_prefix, f'{color_prefix[1]} = ')
+                    if line.startswith('\t') and not line.startswith('\t\t'):
+                        if not scanning_group:
+                            ls = line.strip().split('=', 1)
+                            if len(ls) == 2:
+                                scanning_group = True
+                                current_collection_char = ls[0].strip()
+                                current_collection_string = ls[1].strip()
+                        else:
+                            if current_collection_string[-1] == ',':
+                                current_collection_string = current_collection_string[:-1]
+                            for color_prefix in ('"r": ', '"g": ', '"b": '):
+                                current_collection_string = current_collection_string.replace(color_prefix, f'{color_prefix[1]} = ')
 
-                        current_collection_json = luadata.unserialize(current_collection_string)
+                            current_collection_json = luadata.unserialize(current_collection_string)
 
-                        password_set = {}
-                        char_collection_dict[current_collection_char] = (
-                            current_collection_json['characters'],
-                            (current_collection_json['color_string']['r'], current_collection_json['color_string']['g'], current_collection_json['color_string']['b']),
-                            password_set,
-                            (current_collection_json.get('left_click_spawn_random', False), current_collection_json.get('right_click_spawn_random', True)),
-                            current_collection_json.get('random_weights', {})
-                        )
-                        for password_char in current_collection_json.get('passwords', []):
-                            password_data = current_collection_json['passwords'][password_char]
-                            password_set[password_char] = (password_data['sequence'], password_data['message'])
+                            password_set = {}
+                            char_collection_dict[current_collection_char] = (
+                                current_collection_json['characters'],
+                                (current_collection_json['color_string']['r'], current_collection_json['color_string']['g'], current_collection_json['color_string']['b']),
+                                password_set,
+                                (current_collection_json.get('left_click_spawn_random', False), current_collection_json.get('right_click_spawn_random', True)),
+                                current_collection_json.get('random_weights', {})
+                            )
+                            for password_char in current_collection_json.get('passwords', []):
+                                password_data = current_collection_json['passwords'][password_char]
+                                password_set[password_char] = (password_data['sequence'], password_data['message'])
 
 
-                        scanning_group = False
+                            scanning_group = False
 
-            parse_dict[PARSEDICT_CHAR_COLLECTIONS] = char_collection_dict
+                parse_dict[PARSEDICT_CHAR_COLLECTIONS] = char_collection_dict
 
-            char_json_dict = {}
-            for line in board_script_jsons.strip().splitlines()[1:]:
-                if line.startswith('--'):
-                    continue
-                ls = line.strip().split('=', 1)
-                if ls[0].strip() == 'character_tooltip_map':
-                    continue
-                if len(ls) == 2:
-                    char = ls[0].strip()
-                    json_core = ls[1].strip(' ,[]')[1:-1]
-                    json_dummy = json.loads(f"{{{json_core}}}")
-                    full_json_dummy = {"SampleText": "Dummy Outer JSON", "ObjectStates": [json_dummy]}
-                    char_json_dict[char] = json.dumps(full_json_dummy)
-            parse_dict[PARSEDICT_CHAR_JSONS] = char_json_dict
+                char_json_dict = {}
+                for line in board_script_jsons.strip().splitlines()[1:]:
+                    if line.startswith('--'):
+                        continue
+                    ls = line.strip().split('=', 1)
+                    if ls[0].strip() == 'character_tooltip_map':
+                        continue
+                    if len(ls) == 2:
+                        char = ls[0].strip()
+                        json_core = ls[1].strip(' ,[]')[1:-1]
+                        json_dummy = json.loads(f"{{{json_core}}}")
+                        full_json_dummy = {"SampleText": "Dummy Outer JSON", "ObjectStates": [json_dummy]}
+                        char_json_dict[char] = json.dumps(full_json_dummy)
+                parse_dict[PARSEDICT_CHAR_JSONS] = char_json_dict
 
-            self.board_json_upload_callback(parse_dict)
+                self.board_json_upload_callback(parse_dict)
+        except Exception as e:
+            print (e)
+            qw.QMessageBox.critical(self, 'Error', 
+                                    f'Failed to parse the provided JSON. Note that this program is only built to handle board JSONs that were exported from it; contact Serp if this is one because there\'s probably a bug.')
+            return
 
 
 class CharJsonUpload(qw.QWidget):
@@ -490,8 +505,12 @@ class CharJsonUpload(qw.QWidget):
             filename, _ = qw.QFileDialog.getOpenFileName(self, 'Select Character JSON', '.', 'JSON (*.json)')
             if not filename:
                 return
-        with open(filename, 'r') as jf:
-            self.char_json_entry.setPlainText(jf.read())
+        try:
+            with open(filename, 'r', encoding='utf-8') as jf:
+                self.char_json_entry.setPlainText(jf.read())
+        except Exception as e:
+            print (e)
+            qw.QMessageBox.critical(self, 'Error', f'Failed to read the provided JSON for some reason. Probably tell Serp if you see this.')
 
 class BoardButtonField(qw.QWidget):
     def __init__(self, allow_hide : bool, id : str, board_image : qg.QPixmap, button_size : tuple[int, int], *setup_params):
@@ -1278,7 +1297,9 @@ class MainWindow(qw.QMainWindow):
         char_json_map = parse_dict[PARSEDICT_CHAR_JSONS]
 
         self.default_button_w = int(parse_dict[PARSEDICT_BUTTON_WIDTH] // BUTTON_SIZE_FACTOR)
-        self.default_button_h = self.default_button_w
+        self.default_button_w_spinner.setValue(self.default_button_w)
+        self.default_button_h = int(parse_dict[PARSEDICT_BUTTON_HEIGHT] // BUTTON_SIZE_FACTOR)
+        self.default_button_h_spinner.setValue(self.default_button_h)
 
         group_defs = []
         for char_def in parse_dict[PARSEDICT_CHAR_DEFS]:
@@ -1297,7 +1318,7 @@ class MainWindow(qw.QMainWindow):
                 if char_def in char_resize_map:
                     button_size_scaling = char_resize_map[char_def]
                     new_char.w_spinner.setValue(int(button_size_scaling[0] * self.default_button_w))
-                    new_char.h_spinner.setValue(int(button_size_scaling[1] * self.default_button_w))
+                    new_char.h_spinner.setValue(int(button_size_scaling[1] * self.default_button_h))
             else:
                 new_char.hide_on_board_checkbox.setChecked(True)
                 new_char.set_hide_on_board(True)
@@ -1315,7 +1336,7 @@ class MainWindow(qw.QMainWindow):
             if group_def in char_resize_map:
                 button_size_scaling = char_resize_map[group_def]
                 new_group.w_spinner.setValue(int(button_size_scaling[0] * self.default_button_w))
-                new_group.h_spinner.setValue(int(button_size_scaling[1] * self.default_button_w))
+                new_group.h_spinner.setValue(int(button_size_scaling[1] * self.default_button_h))
             char_defs, group_color, group_passwords, group_btn_funcs, group_weights = char_collection_map[group_def]
             
             for i in range(new_group.member_selection.count()):
@@ -1340,7 +1361,7 @@ class MainWindow(qw.QMainWindow):
                 new_group.random_char_weights[weight_char] = group_weights[weight_char]
 
         # Do at the end so update_board_image doesn't overwrite
-        self.board_nickname = parse_dict[PARSEDICT_NICKNAME]
+        self.board_nickname = parse_dict[PARSEDICT_NICKNAME].replace("\\\"", "\"")
         self.board_image_url = parse_dict[PARSEDICT_IMAGE_URL]
 
     def update_board_image(self):
@@ -1498,7 +1519,7 @@ class MainWindow(qw.QMainWindow):
                 button_coordinate_strings.append(f"{widget.id} = {{{widget.button_x}, {widget.button_y}}}")
                 if widget.button_size != (self.default_button_w, self.default_button_h):
                     adjusted_w = widget.button_size[0] / self.default_button_w
-                    adjusted_h = widget.button_size[1] / self.default_button_w #intentionally width here, since script assumes squares
+                    adjusted_h = widget.button_size[1] / self.default_button_h
                     button_size_strings.append(f"{widget.id} = {{{adjusted_w}, {adjusted_h}}}")
 
             script_coordinate_map = \
@@ -1569,6 +1590,7 @@ class MainWindow(qw.QMainWindow):
                 f"board_image_factor = 11/12\n" + \
                 f"image_dimensions = Vector({self.board_image.pixmap.width()}, 0, {self.board_image.pixmap.height()})\n" + \
                 f"button_width = {int(self.default_button_w * BUTTON_SIZE_FACTOR)}\n" + \
+                f"button_height = {int(self.default_button_h * BUTTON_SIZE_FACTOR)}\n" + \
                 f"debug_button_visible = 0\n"
 
             # Assemble full script - prepend these fields with tags so they can be parsed later
@@ -1590,7 +1612,7 @@ class MainWindow(qw.QMainWindow):
             save_dialog = SaveWindow(full_script, self.board_nickname, self.board_image_url)
             if save_dialog.exec():
                 # Assemble full object
-                self.board_nickname = json.dumps(save_dialog.nickname_box.text())
+                self.board_nickname = save_dialog.nickname_box.text().replace("\"", "\\\"")
                 self.board_image_url = save_dialog.image_box.text()
 
                 board_script = json.dumps(full_script)

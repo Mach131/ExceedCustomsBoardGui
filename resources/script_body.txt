@@ -22,7 +22,30 @@ function onload()
         local char_tooltip = character_tooltip_map[char_label]
         if char_tooltip == nil then char_tooltip = "" end
         if character_collection_map[char_label] ~= nil then
-            char_tooltip = char_tooltip .. "\n(Left Click for Bag, Right Click for Random)"
+            local left_is_random = character_collection_map[char_label]['left_click_spawn_random']
+            if left_is_random == nil then
+                left_is_random = false
+            end
+            local right_is_random = character_collection_map[char_label]['right_click_spawn_random']
+            if right_is_random == nil then
+                right_is_random = true
+            end
+
+            local collection_message = "\n"
+            if left_is_random == right_is_random then
+                if left_is_random then
+                    collection_message = "\n(Random Character)"
+                else
+                    collection_message = "\n(Collection Bag)"
+                end
+            else
+                if left_is_random then
+                    collection_message = "\n(Left Click for Random, Right Click for Bag)"
+                else
+                    collection_message = "\n(Left Click for Bag, Right Click for Random)"
+                end
+            end
+            char_tooltip = char_tooltip .. collection_message
         end
         local width_mult = 1
         local height_mult = 1
@@ -35,7 +58,7 @@ function onload()
             function_owner = self,
             position = button_pos + Vector(0, -0.2 * (0.5 - debug_button_visible), 0),
             width = button_width * width_mult,
-            height = button_width * board_dim_ratio * height_mult,
+            height = button_height * board_dim_ratio * height_mult,
             tooltip = char_tooltip
         })
     end

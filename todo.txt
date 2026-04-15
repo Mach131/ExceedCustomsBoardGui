@@ -1,1 +1,2 @@
-all done for now yay
+
+- look into letting you pick button positions from clicking on image (sub-window again?)

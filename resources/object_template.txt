@@ -30,7 +30,7 @@
         "scaleY": 0.625000358,
         "scaleZ": 0.625000358
       },
-      "Nickname": ====BGUI_NICKNAME====,
+      "Nickname": "====BGUI_NICKNAME====",
       "Description": "",
       "GMNotes": "",
       "AltLookAngle": {

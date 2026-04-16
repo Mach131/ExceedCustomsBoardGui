@@ -277,7 +277,7 @@ class BoardImageUpload(qw.QWidget):
         self.finish_open_image()
         
     def finish_open_image(self):
-        self.image.setPixmap(self.pixmap.scaledToHeight(self.height()))
+        self.image.setPixmap(self.pixmap.scaledToHeight(int(self.height() * 0.9)))
         self.dimensionLabel.setText(f"Dimensions: {self.pixmap.width()}x{self.pixmap.height()}")
         self.image_loaded = True
         self.board_image_update_callback()
@@ -461,6 +461,7 @@ class CharJsonUpload(qw.QWidget):
 
         layout.addLayout(layout_json_prefix)
         self.char_json_entry = qw.QTextEdit()
+        self.char_json_entry.wheelEvent = lambda e: None # ignore scroll wheel
         self.char_json_entry.setAcceptDrops(False)
         self.char_json_entry.setPlaceholderText("(You can also drag and drop jsons into this box hopefully)")
         self.char_json_entry.textChanged.connect(text_changed_callback)
@@ -568,6 +569,7 @@ class BoardButtonField(qw.QWidget):
         layout_fields_top.addWidget(x_label)
         x_label.setToolTip("The horizontal position of the center of the button, in pixels.")
         self.x_spinner = qw.QSpinBox()
+        self.x_spinner.wheelEvent = lambda e: None # disable scroll wheel
         self.x_spinner.setMinimum(0)
         self.x_spinner.setMaximum(1000000)
         # self.x_spinner.setSingleStep(self.board_image_size[0] // 30)
@@ -578,6 +580,7 @@ class BoardButtonField(qw.QWidget):
         layout_fields_top.addWidget(y_label)
         y_label.setToolTip("The vertical position of the center of the button, in pixels.")
         self.y_spinner = qw.QSpinBox()
+        self.y_spinner.wheelEvent = lambda e: None # disable scroll wheel
         self.y_spinner.setMinimum(0)
         self.y_spinner.setMaximum(1000000)
         # self.y_spinner.setSingleStep(self.board_image_size[1] // 30)
@@ -588,6 +591,7 @@ class BoardButtonField(qw.QWidget):
         layout_fields_top.addWidget(w_label)
         w_label.setToolTip("The horizontal size (width) of the button, in pixels.")
         self.w_spinner = qw.QSpinBox()
+        self.w_spinner.wheelEvent = lambda e: None # disable scroll wheel
         self.w_spinner.setMinimum(0)
         self.w_spinner.setMaximum(1000000)
         # self.w_spinner.setSingleStep(self.board_image_size[0] // 30)
@@ -599,6 +603,7 @@ class BoardButtonField(qw.QWidget):
         layout_fields_top.addWidget(h_label)
         h_label.setToolTip("The vertical size (height) of the button, in pixels.")
         self.h_spinner = qw.QSpinBox()
+        self.h_spinner.wheelEvent = lambda e: None # disable scroll wheel
         self.h_spinner.setMinimum(0)
         self.h_spinner.setMaximum(1000000)
         # self.h_spinner.setSingleStep(self.board_image_size[1] // 30)
@@ -697,6 +702,8 @@ class BoardButtonField(qw.QWidget):
         self.char_label_entry.setEnabled(not hidden)
         self.x_spinner.setEnabled(not hidden)
         self.y_spinner.setEnabled(not hidden)
+        self.w_spinner.setEnabled(not hidden)
+        self.h_spinner.setEnabled(not hidden)
 
     def mouseMoveEvent(self, a0: qg.QMouseEvent | None) -> None:
         if a0 is None:
@@ -757,9 +764,10 @@ class GroupField(BoardButtonField):
         layout_fields_main_characters.addWidget(include_label)
         include_label.setToolTip("The list of characters included in this group's pool of options.")
         self.member_selection = CheckableComboBox()
+        self.member_selection.wheelEvent = lambda e: None # disable scroll wheel
         self.member_selection.setMinimumWidth(int(self.width() * 0.5))
         self.member_selection.currentTextChanged.connect(self.rescan_weights)
-        self.rename_signals = []
+        self.rename_signals = {}
         for char in char_widgets:
             self.add_char(char)
         layout_fields_main_characters.addWidget(self.member_selection)
@@ -864,7 +872,7 @@ class GroupField(BoardButtonField):
         # layout_fields.addStretch()
 
     def disconnect_rename_signals(self):
-        for rename_signal, response_func in self.rename_signals:
+        for rename_signal, response_func in self.rename_signals.values():
             rename_signal.disconnect(response_func)
 
     def add_char(self, char_widget : CharacterField):
@@ -874,7 +882,7 @@ class GroupField(BoardButtonField):
 
         new_rename_signal = (lambda c: (lambda t: self.update_char_id(c, t)))(char_widget)
         char_widget.id_entry.textChanged.connect(new_rename_signal)
-        self.rename_signals.append((char_widget.id_entry.textChanged, new_rename_signal))
+        self.rename_signals[char_widget] = (char_widget.id_entry.textChanged, new_rename_signal)
 
     def find_char(self, char_widget : CharacterField):
         for i in range(self.member_selection.count()):
@@ -887,7 +895,9 @@ class GroupField(BoardButtonField):
         char_idx = self.find_char(char_widget)
         self.member_selection.removeItem(char_idx)
         self.member_selection.updateText()
-        self.random_char_weights.pop(char_widget.char_label)
+        if char_widget.id in self.random_char_weights:
+            self.random_char_weights.pop(char_widget.id)
+        self.rename_signals.pop(char_widget)
         
     def update_char_id(self, char_widget : CharacterField, new_id : str):
         char_idx = self.find_char(char_widget)
@@ -941,26 +951,32 @@ class GroupRandomWeightEditor(qw.QDialog):
     def __init__(self, group_field : GroupField, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        self.setWindowTitle(f"Random Weights for {group_field.char_label}")
+        self.setWindowTitle(f"Random Weights for {group_field.id}")
         self.group_field = group_field
         layout = qw.QVBoxLayout()
-        weight_label = qw.QLabel(f"Editing Random Character Weights")
-        layout.addWidget(weight_label)
 
-        self.layout_seq_list = qw.QVBoxLayout()
+        groupBox = qw.QGroupBox(f"Editing Random Weights")
+        self.layout_seq_list = qw.QFormLayout()
         for char_idx in range(self.group_field.member_selection.count()):
             if self.group_field.member_selection.model().item(char_idx).checkState() == Qt.Checked:
                 char = self.group_field.member_selection.itemText(char_idx)
                 self.add_seq_char_layout(char)
-        layout.addLayout(self.layout_seq_list)
+        groupBox.setLayout(self.layout_seq_list)
+
+        self.scroll_area = qw.QScrollArea()
+        self.scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.scroll_area.setWidgetResizable(True)
+        self.scroll_area.setWidget(groupBox)
+
+        layout.addWidget(self.scroll_area)
 
         self.setLayout(layout)
+        
     
     def add_seq_char_layout(self, seq_char):
-        layout_char = qw.QHBoxLayout()
-
         char_label = qw.QLabel("    " + seq_char)
-        layout_char.addWidget(char_label)
+        
         char_label.setToolTip("Change the number next to a character to adjust their chances of spawning with this random button (default is 1.0).\n" + \
                                 "For instance, if you have one character with a weight of 3 and another with a weight of 1, the first one will spawn 3 times as often.")
         weight_spinner = qw.QDoubleSpinBox()
@@ -968,9 +984,8 @@ class GroupRandomWeightEditor(qw.QDialog):
         weight_spinner.setMaximum(2147483647)
         weight_spinner.setValue(self.group_field.random_char_weights.get(seq_char, 1))
         weight_spinner.valueChanged.connect(lambda v: self.update_weight(seq_char, v))
-        layout_char.addWidget(weight_spinner)
 
-        self.layout_seq_list.addLayout(layout_char)
+        self.layout_seq_list.addRow(char_label, weight_spinner)
 
     def update_weight(self, char, new_value):
         self.group_field.random_char_weights[char] = new_value
@@ -980,7 +995,7 @@ class GroupPasswordEditor(qw.QDialog):
     def __init__(self, group_field : GroupField, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        self.setWindowTitle(f"Passwords for {group_field.char_label}")
+        self.setWindowTitle(f"Passwords for {group_field.id}")
         self.group_field = group_field
         self.password_char_window = None
         self.char_password_map = {}
@@ -1048,10 +1063,10 @@ class GroupPasswordCharEditor(qw.QDialog):
         self.setWindowTitle("Password Sequence")
         self.group_field = group_field
         
-    def load_char(self, char_label):
+    def load_char(self, char_id):
         deleteLayout(self.layout())
 
-        self.char_label = char_label
+        self.char_label = char_id
         layout = qw.QVBoxLayout()
 
         self.setWindowTitle(f"Password Sequence: {self.char_label}")
@@ -1061,7 +1076,7 @@ class GroupPasswordCharEditor(qw.QDialog):
                                "and then presses on this group button, the secret character will spawn (and the message will be shown to the player who spawned them).")
 
         self.layout_seq_list = qw.QVBoxLayout()
-        self.password_data = self.group_field.passwords[char_label]
+        self.password_data = self.group_field.passwords[char_id]
         for char in self.password_data[0]:
             self.add_seq_char_layout(char)
         layout.addLayout(self.layout_seq_list)
@@ -1122,6 +1137,7 @@ class SaveWindow(qw.QDialog):
     def __init__(self, board_script, nickname, image_url, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
+        self.setWindowTitle(f"Saving Board")
         self.board_script = board_script
 
         self.setMinimumWidth(640)
@@ -1194,6 +1210,7 @@ class MainWindow(qw.QMainWindow):
         layout_globals.addWidget(qw.QLabel('w: '))
         self.default_button_w = 100
         self.default_button_w_spinner = qw.QSpinBox()
+        self.default_button_w_spinner.wheelEvent = lambda e: None # disable scroll wheel
         self.default_button_w_spinner.setMinimum(0)
         self.default_button_w_spinner.setMaximum(1000)
         self.default_button_w_spinner.setSingleStep(10)
@@ -1204,6 +1221,7 @@ class MainWindow(qw.QMainWindow):
         layout_globals.addWidget(qw.QLabel('h: '))
         self.default_button_h = 100
         self.default_button_h_spinner = qw.QSpinBox()
+        self.default_button_h_spinner.wheelEvent = lambda e: None # disable scroll wheel
         self.default_button_h_spinner.setMinimum(0)
         self.default_button_h_spinner.setMaximum(1000)
         self.default_button_h_spinner.setSingleStep(10)
@@ -1262,6 +1280,11 @@ class MainWindow(qw.QMainWindow):
         self.scroll_area.setWidget(widget)
 
         self.setCentralWidget(self.scroll_area)
+
+        # Trying to manage scrolling after adding/removing widgets
+        self.current_scroll_max = self.scroll_area.verticalScrollBar().maximum()
+        self.stored_scroll_position = None
+        self.scroll_area.verticalScrollBar().rangeChanged.connect(self.update_scroll_position)
 
     def clear(self):
         for i in range(self.group_layout_group.count()-1, -1, -1):
@@ -1418,6 +1441,18 @@ class MainWindow(qw.QMainWindow):
         else:
             self.group_layout_group.addWidget(new_frame)
             self.group_id_counter += 1
+
+        # Store scroll position for when it gets updated
+        self.stored_scroll_position = self.scroll_area.verticalScrollBar().value()
+    
+    def update_scroll_position(self, _, new_max):
+        if self.stored_scroll_position:
+            if new_max > self.current_scroll_max:
+                offset = self.current_scroll_max - self.stored_scroll_position
+                self.scroll_area.verticalScrollBar().setValue(new_max - offset)
+            self.stored_scroll_position = None
+
+        self.current_scroll_max = new_max
 
     def delete_group(self, is_char, target_group, target_widget):
         if is_char:

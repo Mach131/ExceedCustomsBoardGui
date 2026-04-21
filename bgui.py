@@ -433,7 +433,7 @@ class BoardImageUpload(qw.QWidget):
                         continue
                     if len(ls) == 2:
                         char = ls[0].strip()
-                        json_core = ls[1].strip(' ,[]')[1:-1]
+                        json_core = ls[1].strip(' ,[]=')[1:-1]
                         json_dummy = json.loads(f"{{{json_core}}}")
                         full_json_dummy = {"SampleText": "Dummy Outer JSON", "ObjectStates": [json_dummy]}
                         char_json_dict[char] = json.dumps(full_json_dummy)
@@ -741,7 +741,17 @@ class CharacterField(BoardButtonField):
     def get_parsed_json(self):
         json_form = json.loads(self.char_json)
         str_form = json.dumps(json_form["ObjectStates"][0])
-        return str_form.replace('\n', '').replace('\r', '')
+        str_form = str_form.replace('\n', '').replace('\r', '')
+
+        # need to change the 'quotes' being used if they're inside of the json
+        start_brackets = '[['
+        buf_count = 0
+        while start_brackets in str_form:
+            buf_count += 1
+            start_brackets = '[' + ('=' * buf_count) + '['
+        end_brackets = ']'+ ('=' * buf_count) + ']'
+
+        return start_brackets + str_form + end_brackets
 
 class GroupField(BoardButtonField):
     def __init__(self, group_id : str, board_image : qg.QPixmap, button_size : tuple[int, int],
@@ -1548,7 +1558,7 @@ class MainWindow(qw.QMainWindow):
             json_strings = []
             for char in self.char_widgets:
                 try:
-                    json_strings.append(f"{char.id} = [[{char.get_parsed_json()}]]")
+                    json_strings.append(f"{char.id} = {char.get_parsed_json()}")
                 except:
                     qw.QMessageBox.critical(self, 'Error', 
                                             f'Failed to parse the json for {char.id}. Make sure you\'re providing the full JSON as exported from TTS.')

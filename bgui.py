@@ -48,6 +48,8 @@ PARSEDICT_CHAR_TOOLTIPS = "char_tooltip"
 PARSEDICT_CHAR_COLLECTIONS = "char_collections"
 PARSEDICT_CHAR_JSONS = "char_json"
 
+disable_scroll_wheel = False
+
 # https://gis.stackexchange.com/questions/350148/qcombobox-multiple-selection-pyqt5
 class CheckableComboBox(qw.QComboBox):
     # Subclass Delegate to increase item height
@@ -461,7 +463,7 @@ class CharJsonUpload(qw.QWidget):
 
         layout.addLayout(layout_json_prefix)
         self.char_json_entry = qw.QTextEdit()
-        self.char_json_entry.wheelEvent = lambda e: None # ignore scroll wheel
+        self.char_json_entry.wheelEvent = getScrollFn(self.char_json_entry.wheelEvent)
         self.char_json_entry.setAcceptDrops(False)
         self.char_json_entry.setPlaceholderText("(You can also drag and drop jsons into this box hopefully)")
         self.char_json_entry.textChanged.connect(text_changed_callback)
@@ -569,7 +571,7 @@ class BoardButtonField(qw.QWidget):
         layout_fields_top.addWidget(x_label)
         x_label.setToolTip("The horizontal position of the center of the button, in pixels.")
         self.x_spinner = qw.QSpinBox()
-        self.x_spinner.wheelEvent = lambda e: None # disable scroll wheel
+        self.x_spinner.wheelEvent = getScrollFn(self.x_spinner.wheelEvent)
         self.x_spinner.setMinimum(0)
         self.x_spinner.setMaximum(1000000)
         # self.x_spinner.setSingleStep(self.board_image_size[0] // 30)
@@ -580,7 +582,7 @@ class BoardButtonField(qw.QWidget):
         layout_fields_top.addWidget(y_label)
         y_label.setToolTip("The vertical position of the center of the button, in pixels.")
         self.y_spinner = qw.QSpinBox()
-        self.y_spinner.wheelEvent = lambda e: None # disable scroll wheel
+        self.y_spinner.wheelEvent = getScrollFn(self.y_spinner.wheelEvent)
         self.y_spinner.setMinimum(0)
         self.y_spinner.setMaximum(1000000)
         # self.y_spinner.setSingleStep(self.board_image_size[1] // 30)
@@ -591,7 +593,7 @@ class BoardButtonField(qw.QWidget):
         layout_fields_top.addWidget(w_label)
         w_label.setToolTip("The horizontal size (width) of the button, in pixels.")
         self.w_spinner = qw.QSpinBox()
-        self.w_spinner.wheelEvent = lambda e: None # disable scroll wheel
+        self.w_spinner.wheelEvent = getScrollFn(self.w_spinner.wheelEvent)
         self.w_spinner.setMinimum(0)
         self.w_spinner.setMaximum(1000000)
         # self.w_spinner.setSingleStep(self.board_image_size[0] // 30)
@@ -603,7 +605,7 @@ class BoardButtonField(qw.QWidget):
         layout_fields_top.addWidget(h_label)
         h_label.setToolTip("The vertical size (height) of the button, in pixels.")
         self.h_spinner = qw.QSpinBox()
-        self.h_spinner.wheelEvent = lambda e: None # disable scroll wheel
+        self.h_spinner.wheelEvent = getScrollFn(self.h_spinner.wheelEvent)
         self.h_spinner.setMinimum(0)
         self.h_spinner.setMaximum(1000000)
         # self.h_spinner.setSingleStep(self.board_image_size[1] // 30)
@@ -764,7 +766,7 @@ class GroupField(BoardButtonField):
         layout_fields_main_characters.addWidget(include_label)
         include_label.setToolTip("The list of characters included in this group's pool of options.")
         self.member_selection = CheckableComboBox()
-        self.member_selection.wheelEvent = lambda e: None # disable scroll wheel
+        self.member_selection.wheelEvent = getScrollFn(self.member_selection.wheelEvent)
         self.member_selection.setMinimumWidth(int(self.width() * 0.5))
         self.member_selection.currentTextChanged.connect(self.rescan_weights)
         self.rename_signals = {}
@@ -1210,7 +1212,7 @@ class MainWindow(qw.QMainWindow):
         layout_globals.addWidget(qw.QLabel('w: '))
         self.default_button_w = 100
         self.default_button_w_spinner = qw.QSpinBox()
-        self.default_button_w_spinner.wheelEvent = lambda e: None # disable scroll wheel
+        self.default_button_w_spinner.wheelEvent = getScrollFn(self.default_button_w_spinner.wheelEvent)
         self.default_button_w_spinner.setMinimum(0)
         self.default_button_w_spinner.setMaximum(1000)
         self.default_button_w_spinner.setSingleStep(10)
@@ -1221,7 +1223,7 @@ class MainWindow(qw.QMainWindow):
         layout_globals.addWidget(qw.QLabel('h: '))
         self.default_button_h = 100
         self.default_button_h_spinner = qw.QSpinBox()
-        self.default_button_h_spinner.wheelEvent = lambda e: None # disable scroll wheel
+        self.default_button_h_spinner.wheelEvent = getScrollFn(self.default_button_h_spinner.wheelEvent)
         self.default_button_h_spinner.setMinimum(0)
         self.default_button_h_spinner.setMaximum(1000)
         self.default_button_h_spinner.setSingleStep(10)
@@ -1229,6 +1231,13 @@ class MainWindow(qw.QMainWindow):
         self.default_button_h_spinner.valueChanged.connect(self.update_default_button_h)
         layout_globals.addWidget(self.default_button_h_spinner)
         layout_globals.addStretch()
+
+        layout_globals.addWidget(qw.QLabel("Disable Scroll Wheel for Spin Boxes (mostly)?"))
+        self.disable_scroll_toggle = qw.QCheckBox()
+        self.disable_scroll_toggle.stateChanged.connect(self.toggle_scroll_disable)
+        layout_globals.addWidget(self.disable_scroll_toggle)
+        layout_globals.addStretch()
+
         layout_sections.addLayout(layout_globals)
 
         layout_group_wrapper = qw.QVBoxLayout()
@@ -1473,6 +1482,10 @@ class MainWindow(qw.QMainWindow):
     def update_default_button_h(self, new_h):
         self.default_button_h = new_h
 
+    def toggle_scroll_disable(self):
+        global disable_scroll_wheel
+        disable_scroll_wheel = self.disable_scroll_toggle.isChecked()
+
     def dragEnterEvent(self, a0: qg.QDragEnterEvent | None) -> None:
         if a0 is None:
             return
@@ -1675,6 +1688,11 @@ class MainWindow(qw.QMainWindow):
         finally:
             self.build_button.setEnabled(True)
 
+def getScrollFn(wheelFn):
+    def innerFn(*args, **kwargs):
+        if not disable_scroll_wheel:
+            return wheelFn(*args, **kwargs)
+    return innerFn
 
 def deleteLayout(layout):
     if layout is not None:

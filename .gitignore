@@ -26,6 +26,7 @@ output/
 .installed.cfg
 *.egg
 MANIFEST
+.tts/
 
 # PyInstaller
 #   Usually these files are written by a python script from a template

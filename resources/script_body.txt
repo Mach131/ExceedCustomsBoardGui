@@ -152,7 +152,7 @@ function spawnCharacter(_, player_color, alt_click, char_label)
             end
 
             -- also print their spawn message if they have one
-            if collection_passwords[char_label] ~= nil then
+            if collection_passwords ~= nil and collection_passwords[char_label] ~= nil then
                 printToColor(collection_passwords[char_label].message, player_color, {r=0, g=0, b=0})    
             end
         else -- if left click (by default), spawn the full collection

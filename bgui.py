@@ -1242,8 +1242,9 @@ class MainWindow(qw.QMainWindow):
         layout_globals.addWidget(self.default_button_h_spinner)
         layout_globals.addStretch()
 
-        layout_globals.addWidget(qw.QLabel("Disable Scroll Wheel for Spin Boxes (mostly)?"))
+        layout_globals.addWidget(qw.QLabel("Disable Scroll Wheel (mostly)?"))
         self.disable_scroll_toggle = qw.QCheckBox()
+        self.disable_scroll_toggle.setSizePolicy(qw.QSizePolicy.Policy.MinimumExpanding, qw.QSizePolicy.Policy.Minimum)
         self.disable_scroll_toggle.stateChanged.connect(self.toggle_scroll_disable)
         layout_globals.addWidget(self.disable_scroll_toggle)
         layout_globals.addStretch()
@@ -1698,6 +1699,12 @@ class MainWindow(qw.QMainWindow):
         finally:
             self.build_button.setEnabled(True)
 
+    def center(self):
+        qr = self.frameGeometry()
+        center = qw.QDesktopWidget().availableGeometry().center()
+        qr.moveCenter(center)
+        self.move(qr.topLeft())
+
 def getScrollFn(wheelFn):
     def innerFn(*args, **kwargs):
         if not disable_scroll_wheel:
@@ -1716,9 +1723,16 @@ def deleteLayout(layout):
                 deleteLayout(item.layout())
         sip.delete(layout)
 
+# Handle high resolution displays:
+if hasattr(Qt, 'AA_EnableHighDpiScaling'):
+    qw.QApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)
+if hasattr(Qt, 'AA_UseHighDpiPixmaps'):
+    qw.QApplication.setAttribute(Qt.AA_UseHighDpiPixmaps, True)
+
 app = qw.QApplication([])
 
 window = MainWindow()
+window.center()
 window.show()
 
 app.exec()

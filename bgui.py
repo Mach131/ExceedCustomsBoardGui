@@ -1145,6 +1145,27 @@ class GroupPasswordCharEditor(qw.QDialog):
     def update_spawn_message(self):
         self.group_field.passwords[self.char_label][1] = self.spawn_message_box.text()
 
+class BoardClickWindow(qw.QDialog):
+    def __init__(self, char_field : CharacterField, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        self.setWindowTitle(f"Click to select button position")
+        self.char_field = char_field
+
+        self.setMinimumWidth(640)
+
+        layout = qw.QVBoxLayout()
+
+
+        self.button_box = qw.QDialogButtonBox(
+            qw.QDialogButtonBox.StandardButton.Ok
+        )
+        self.button_box.accepted.connect(self.accept)
+
+        layout.addWidget(self.button_box)
+
+        self.setLayout(layout)
+
 class SaveWindow(qw.QDialog):
     def __init__(self, board_script, nickname, image_url, *args, **kwargs):
         super().__init__(*args, **kwargs)

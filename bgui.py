@@ -729,7 +729,7 @@ class BoardButtonField(qw.QWidget):
     def open_click_window(self, mouse_e):
         if self.board_click_window is None:
             self.board_click_window = BoardClickWindow(self)
-        self.board_click_window.update_name()
+        self.board_click_window.update_grid_vals()
         self.board_click_window.show()
 
     def mouseMoveEvent(self, a0: qg.QMouseEvent | None) -> None:
@@ -1202,7 +1202,8 @@ class BoardClickWindow(qw.QDialog):
 
         layout_button_values = qw.QVBoxLayout()
         layout_button_pos_row = qw.QHBoxLayout()
-        layout_button_pos_row.addWidget(qw.QLabel("Button Position -- "))
+        layout_button_pos_row.addWidget(qw.QLabel("Button Position: "))
+        layout_button_pos_row.addStretch()
 
         x_label = qw.QLabel('x: ')
         layout_button_pos_row.addWidget(x_label)
@@ -1252,6 +1253,7 @@ class BoardClickWindow(qw.QDialog):
         self.gs_check.setChecked(True)
         self.gs_check.clicked.connect(self.update_grid_snap)
         layout_button_grid_row.addWidget(self.gs_check)
+        layout_button_grid_row.addStretch()
 
         gx_label = qw.QLabel('x: ')
         layout_button_grid_row.addWidget(gx_label)
@@ -1313,6 +1315,12 @@ class BoardClickWindow(qw.QDialog):
         self.update_board_image()
         self.update_preview_image()
         self.setLayout(layout)
+
+    def update_grid_vals(self):
+        self.gx_spinner.setValue(click_grid_settings[0])
+        self.gy_spinner.setValue(click_grid_settings[1])
+        self.gofx_spinner.setValue(click_grid_settings[2])
+        self.gofy_spinner.setValue(click_grid_settings[3])
 
     def update_name(self):
         self.setWindowTitle(f"{self.board_field.id} - Click to select button position")

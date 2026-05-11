@@ -49,6 +49,7 @@ PARSEDICT_CHAR_COLLECTIONS = "char_collections"
 PARSEDICT_CHAR_JSONS = "char_json"
 
 disable_scroll_wheel = False
+click_grid_settings = [1, 1, 0, 0]
 
 # https://gis.stackexchange.com/questions/350148/qcombobox-multiple-selection-pyqt5
 class CheckableComboBox(qw.QComboBox):
@@ -536,7 +537,10 @@ class BoardButtonField(qw.QWidget):
         self.preview_image = qw.QLabel()
         self.preview_image.setAlignment(Qt.AlignmentFlag.AlignVCenter)
         self.preview_image.setToolTip("Preview of what part of the image the button will include.\n" + \
+                                      "Click this to set the button position by clicking on the board image.\n" + \
                                       "(You can drag this whole block above/below other characters/groups to reorder, if needed.)")
+        self.board_click_window = None
+        self.preview_image.mouseReleaseEvent = self.open_click_window
         layout.addWidget(self.preview_image)
 
         layout_fields = qw.QVBoxLayout()
@@ -661,13 +665,20 @@ class BoardButtonField(qw.QWidget):
             
         self.update_preview_image()
 
+        if self.board_click_window:
+            self.board_click_window.update_board_image()
+
     def update_button_x(self, new_x):
         self.button_x = new_x
         self.update_preview_image()
+        if self.board_click_window:
+            self.board_click_window.update_button_x()
 
     def update_button_y(self, new_y):
         self.button_y = new_y
         self.update_preview_image()
+        if self.board_click_window:
+            self.board_click_window.update_button_y()
 
     def update_button_w(self, new_w):
         self.button_size = (new_w, self.button_size[1])
@@ -675,6 +686,8 @@ class BoardButtonField(qw.QWidget):
         self.x_spinner.setMinimum(new_w // 2)
         self.x_spinner.setMaximum(max(new_w // 2, board_extent_x))
         self.update_preview_image()
+        if self.board_click_window:
+            self.board_click_window.update_button_w()
 
     def update_button_h(self, new_h):
         self.button_size = (self.button_size[0], new_h)
@@ -682,6 +695,8 @@ class BoardButtonField(qw.QWidget):
         self.y_spinner.setMinimum(new_h // 2)
         self.y_spinner.setMaximum(max(new_h // 2, board_extent_y))
         self.update_preview_image()
+        if self.board_click_window:
+            self.board_click_window.update_button_h()
 
     def update_preview_image(self):
         sub_image = qg.QPixmap(*self.button_size)
@@ -691,9 +706,13 @@ class BoardButtonField(qw.QWidget):
         qp.drawPixmap(sub_image.rect(), self.board_image, painter_rect)
         qp.end()
         self.preview_image.setPixmap(sub_image.scaledToWidth(150))
+        if self.board_click_window:
+            self.board_click_window.update_preview_image()
 
     def set_id(self):
         self.id = self.id_entry.text()
+        if self.board_click_window:
+            self.board_click_window.update_name()
 
     def set_char_label(self):
         self.char_label = self.char_label_entry.text()
@@ -706,6 +725,12 @@ class BoardButtonField(qw.QWidget):
         self.y_spinner.setEnabled(not hidden)
         self.w_spinner.setEnabled(not hidden)
         self.h_spinner.setEnabled(not hidden)
+
+    def open_click_window(self, mouse_e):
+        if self.board_click_window is None:
+            self.board_click_window = BoardClickWindow(self)
+        self.board_click_window.update_name()
+        self.board_click_window.show()
 
     def mouseMoveEvent(self, a0: qg.QMouseEvent | None) -> None:
         if a0 is None:
@@ -1146,16 +1171,136 @@ class GroupPasswordCharEditor(qw.QDialog):
         self.group_field.passwords[self.char_label][1] = self.spawn_message_box.text()
 
 class BoardClickWindow(qw.QDialog):
-    def __init__(self, char_field : CharacterField, *args, **kwargs):
+    def __init__(self, board_field : BoardButtonField, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        self.setWindowTitle(f"Click to select button position")
-        self.char_field = char_field
+        self.board_field = board_field
 
-        self.setMinimumWidth(640)
+        self.setMinimumWidth(960)
 
         layout = qw.QVBoxLayout()
 
+        layout_image = qw.QHBoxLayout()
+        layout_image.addStretch()
+
+        self.board_image = qw.QLabel()
+        self.board_image.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.board_image.setToolTip("Click to place the center of the button.")
+        self.board_image.mousePressEvent = self.board_click
+        layout_image.addWidget(self.board_image)
+
+        layout_image.addStretch()
+        layout.addLayout(layout_image)
+
+        layout_button_view = qw.QHBoxLayout()
+        layout_button_view.setSpacing(50)
+
+        self.preview_image = qw.QLabel()
+        self.preview_image.setAlignment(Qt.AlignmentFlag.AlignVCenter)
+        self.preview_image.setToolTip("Preview of what part of the image the button will include.")
+        layout_button_view.addWidget(self.preview_image)
+
+        layout_button_values = qw.QVBoxLayout()
+        layout_button_pos_row = qw.QHBoxLayout()
+        layout_button_pos_row.addWidget(qw.QLabel("Button Position -- "))
+
+        x_label = qw.QLabel('x: ')
+        layout_button_pos_row.addWidget(x_label)
+        x_label.setToolTip("The horizontal position of the center of the button, in pixels.")
+        self.x_spinner = qw.QSpinBox()
+        self.x_spinner.wheelEvent = getScrollFn(self.x_spinner.wheelEvent)
+        self.x_spinner.setValue(self.board_field.x_spinner.value())
+        self.x_spinner.valueChanged.connect(self.board_field.x_spinner.setValue)
+        layout_button_pos_row.addWidget(self.x_spinner)
+
+        y_label = qw.QLabel('y: ')
+        layout_button_pos_row.addWidget(y_label)
+        y_label.setToolTip("The vertical position of the center of the button, in pixels.")
+        self.y_spinner = qw.QSpinBox()
+        self.y_spinner.wheelEvent = getScrollFn(self.y_spinner.wheelEvent)
+        self.y_spinner.setValue(self.board_field.y_spinner.value())
+        self.y_spinner.valueChanged.connect(self.board_field.y_spinner.setValue)
+        layout_button_pos_row.addWidget(self.y_spinner)
+
+        w_label = qw.QLabel('w: ')
+        layout_button_pos_row.addWidget(w_label)
+        w_label.setToolTip("The horizontal size (width) of the button, in pixels.")
+        self.w_spinner = qw.QSpinBox()
+        self.w_spinner.wheelEvent = getScrollFn(self.w_spinner.wheelEvent)
+        self.w_spinner.setValue(self.board_field.w_spinner.value())
+        self.w_spinner.valueChanged.connect(self.board_field.w_spinner.setValue)
+        layout_button_pos_row.addWidget(self.w_spinner)
+
+        h_label = qw.QLabel('h: ')
+        layout_button_pos_row.addWidget(h_label)
+        h_label.setToolTip("The vertical size (height) of the button, in pixels.")
+        self.h_spinner = qw.QSpinBox()
+        self.h_spinner.wheelEvent = getScrollFn(self.h_spinner.wheelEvent)
+        self.h_spinner.setValue(self.board_field.h_spinner.value())
+        self.h_spinner.valueChanged.connect(self.board_field.h_spinner.setValue)
+        layout_button_pos_row.addWidget(self.h_spinner)
+        
+        layout_button_pos_row.addStretch()
+        layout_button_values.addLayout(layout_button_pos_row)
+
+        layout_button_grid_row = qw.QHBoxLayout()
+
+        gs_label = qw.QLabel("Align Clicks? ")
+        gs_label.setToolTip("If this is checked, then the coordinate you clicked on will be aligned to a grid defined by the values on this row.")
+        layout_button_grid_row.addWidget(gs_label)
+        self.gs_check = qw.QCheckBox()
+        self.gs_check.setChecked(True)
+        self.gs_check.clicked.connect(self.update_grid_snap)
+        layout_button_grid_row.addWidget(self.gs_check)
+
+        gx_label = qw.QLabel('x: ')
+        layout_button_grid_row.addWidget(gx_label)
+        gx_label.setToolTip("The horizontal spacing of the grid used to align clicks.")
+        self.gx_spinner = qw.QSpinBox()
+        self.gx_spinner.wheelEvent = getScrollFn(self.gx_spinner.wheelEvent)
+        self.gx_spinner.setMinimum(1)
+        self.gx_spinner.setMaximum(100000000)
+        self.gx_spinner.setValue(click_grid_settings[0])
+        self.gx_spinner.valueChanged.connect(self.update_grid_x)
+        layout_button_grid_row.addWidget(self.gx_spinner)
+
+        gy_label = qw.QLabel('y: ')
+        layout_button_grid_row.addWidget(gy_label)
+        gy_label.setToolTip("The vertical spacing of the grid used to align clicks.")
+        self.gy_spinner = qw.QSpinBox()
+        self.gy_spinner.wheelEvent = getScrollFn(self.gy_spinner.wheelEvent)
+        self.gy_spinner.setMinimum(1)
+        self.gy_spinner.setMaximum(100000000)
+        self.gy_spinner.setValue(click_grid_settings[1])
+        self.gy_spinner.valueChanged.connect(self.update_grid_y)
+        layout_button_grid_row.addWidget(self.gy_spinner)
+
+        gofx_label = qw.QLabel('x-offset: ')
+        layout_button_grid_row.addWidget(gofx_label)
+        gofx_label.setToolTip("The horizontal offset of the grid used to align clicks.")
+        self.gofx_spinner = qw.QSpinBox()
+        self.gofx_spinner.wheelEvent = getScrollFn(self.gofx_spinner.wheelEvent)
+        self.gofx_spinner.setMinimum(0)
+        self.gofx_spinner.setMaximum(100000000)
+        self.gofx_spinner.setValue(click_grid_settings[2])
+        self.gofx_spinner.valueChanged.connect(self.update_grid_ofx)
+        layout_button_grid_row.addWidget(self.gofx_spinner)
+
+        gofy_label = qw.QLabel('y-offset: ')
+        layout_button_grid_row.addWidget(gofy_label)
+        gofy_label.setToolTip("The vertical offset of the grid used to align clicks.")
+        self.gofy_spinner = qw.QSpinBox()
+        self.gofy_spinner.wheelEvent = getScrollFn(self.gofy_spinner.wheelEvent)
+        self.gofy_spinner.setMinimum(0)
+        self.gofy_spinner.setMaximum(100000000)
+        self.gofy_spinner.setValue(click_grid_settings[3])
+        self.gofy_spinner.valueChanged.connect(self.update_grid_ofy)
+        layout_button_grid_row.addWidget(self.gofy_spinner)
+
+        layout_button_grid_row.addStretch()
+        layout_button_values.addLayout(layout_button_grid_row)
+        layout_button_view.addLayout(layout_button_values)
+        layout.addLayout(layout_button_view)
 
         self.button_box = qw.QDialogButtonBox(
             qw.QDialogButtonBox.StandardButton.Ok
@@ -1164,7 +1309,94 @@ class BoardClickWindow(qw.QDialog):
 
         layout.addWidget(self.button_box)
 
+        self.update_name()
+        self.update_board_image()
+        self.update_preview_image()
         self.setLayout(layout)
+
+    def update_name(self):
+        self.setWindowTitle(f"{self.board_field.id} - Click to select button position")
+
+    def update_board_image(self):
+        self.board_image.setPixmap(self.board_field.board_image.scaledToWidth(int(self.width() * 0.9)))
+
+        self.x_spinner.setMinimum(self.board_field.x_spinner.minimum())
+        self.x_spinner.setMaximum(self.board_field.x_spinner.maximum())
+        self.x_spinner.setSingleStep(self.board_field.x_spinner.singleStep())
+        self.x_spinner.setValue(self.board_field.x_spinner.value())
+
+        self.y_spinner.setMinimum(self.board_field.y_spinner.minimum())
+        self.y_spinner.setMaximum(self.board_field.y_spinner.maximum())
+        self.y_spinner.setSingleStep(self.board_field.y_spinner.singleStep())
+        self.y_spinner.setValue(self.board_field.y_spinner.value())
+
+        self.w_spinner.setMinimum(self.board_field.w_spinner.minimum())
+        self.w_spinner.setMaximum(self.board_field.w_spinner.maximum())
+        self.w_spinner.setSingleStep(self.board_field.w_spinner.singleStep())
+        self.w_spinner.setValue(self.board_field.w_spinner.value())
+
+        self.h_spinner.setMinimum(self.board_field.h_spinner.minimum())
+        self.h_spinner.setMaximum(self.board_field.h_spinner.maximum())
+        self.h_spinner.setSingleStep(self.board_field.h_spinner.singleStep())
+        self.h_spinner.setValue(self.board_field.h_spinner.value())
+
+    def update_button_x(self):
+        if self.x_spinner.value() != self.board_field.x_spinner.value():
+            self.x_spinner.setValue(self.board_field.x_spinner.value())
+
+    def update_button_y(self):
+        if self.y_spinner.value() != self.board_field.y_spinner.value():
+            self.y_spinner.setValue(self.board_field.y_spinner.value())
+
+    def update_button_w(self):
+        if self.w_spinner.value() != self.board_field.w_spinner.value():
+            self.w_spinner.setValue(self.board_field.w_spinner.value())
+
+    def update_button_h(self):
+        if self.h_spinner.value() != self.board_field.h_spinner.value():
+            self.h_spinner.setValue(self.board_field.h_spinner.value())
+
+    def update_grid_snap(self):
+        active = self.gs_check.isChecked()
+        self.gx_spinner.setEnabled(active)
+        self.gy_spinner.setEnabled(active)
+        self.gofx_spinner.setEnabled(active)
+        self.gofy_spinner.setEnabled(active)
+
+    def update_grid_x(self, new_gx):
+        click_grid_settings[0] = new_gx
+
+    def update_grid_y(self, new_gy):
+        click_grid_settings[1] = new_gy
+
+    def update_grid_ofx(self, new_gofx):
+        click_grid_settings[2] = new_gofx
+
+    def update_grid_ofy(self, new_gofy):
+        click_grid_settings[3] = new_gofy
+
+    def update_preview_image(self):
+        sub_image = qg.QPixmap(*self.board_field.button_size)
+        qp = qg.QPainter(sub_image)
+        top_corner = (self.board_field.button_x - (self.board_field.button_size[0] // 2),
+                      self.board_field.button_y - (self.board_field.button_size[1] // 2))
+        painter_rect = QRect(top_corner[0], top_corner[1], self.board_field.button_size[0], self.board_field.button_size[1])
+        qp.drawPixmap(sub_image.rect(), self.board_field.board_image, painter_rect)
+        qp.end()
+        self.preview_image.setPixmap(sub_image.scaledToWidth(150))
+
+    def board_click(self, event):
+        click_pos = event.pos()
+        rel_x, rel_y = click_pos.x() / self.board_image.pixmap().width(), click_pos.y() / self.board_image.pixmap().height()
+        abs_x, abs_y = rel_x * self.board_field.board_image.width(), rel_y * self.board_field.board_image.height()
+
+        if self.gs_check.isChecked():
+            gx, gy, gofx, gofy = click_grid_settings
+            abs_x = (round((abs_x - gofx) / gx) * gx) + gofx
+            abs_y = (round((abs_y - gofy) / gy) * gy) + gofy
+
+        self.x_spinner.setValue(int(abs_x))
+        self.y_spinner.setValue(int(abs_y))
 
 class SaveWindow(qw.QDialog):
     def __init__(self, board_script, nickname, image_url, *args, **kwargs):
@@ -1244,7 +1476,7 @@ class MainWindow(qw.QMainWindow):
         self.default_button_w = 100
         self.default_button_w_spinner = qw.QSpinBox()
         self.default_button_w_spinner.wheelEvent = getScrollFn(self.default_button_w_spinner.wheelEvent)
-        self.default_button_w_spinner.setMinimum(0)
+        self.default_button_w_spinner.setMinimum(1)
         self.default_button_w_spinner.setMaximum(1000)
         self.default_button_w_spinner.setSingleStep(10)
         self.default_button_w_spinner.setValue(self.default_button_w)
@@ -1255,7 +1487,7 @@ class MainWindow(qw.QMainWindow):
         self.default_button_h = 100
         self.default_button_h_spinner = qw.QSpinBox()
         self.default_button_h_spinner.wheelEvent = getScrollFn(self.default_button_h_spinner.wheelEvent)
-        self.default_button_h_spinner.setMinimum(0)
+        self.default_button_h_spinner.setMinimum(1)
         self.default_button_h_spinner.setMaximum(1000)
         self.default_button_h_spinner.setSingleStep(10)
         self.default_button_h_spinner.setValue(self.default_button_h)
@@ -1424,6 +1656,8 @@ class MainWindow(qw.QMainWindow):
             for weight_char in group_weights:
                 new_group.random_char_weights[weight_char] = group_weights[weight_char]
 
+        click_grid_settings = [self.default_button_w // 2, self.default_button_h // 2, 0, 0]
+
         # Do at the end so update_board_image doesn't overwrite
         self.board_nickname = parse_dict[PARSEDICT_NICKNAME].replace("\\\"", "\"")
         self.board_image_url = parse_dict[PARSEDICT_IMAGE_URL]
@@ -1496,6 +1730,8 @@ class MainWindow(qw.QMainWindow):
         self.current_scroll_max = new_max
 
     def delete_group(self, is_char, target_group, target_widget):
+        if target_widget.board_click_window is not None:
+            target_widget.board_click_window.close()
         if is_char:
             self.char_widgets.remove(target_widget)
             self.character_layout_group.removeWidget(target_group)
@@ -1510,9 +1746,11 @@ class MainWindow(qw.QMainWindow):
 
     def update_default_button_w(self, new_w):
         self.default_button_w = new_w
+        click_grid_settings[0] = new_w // 2
     
     def update_default_button_h(self, new_h):
         self.default_button_h = new_h
+        click_grid_settings[1] = new_h // 2
 
     def toggle_scroll_disable(self):
         global disable_scroll_wheel

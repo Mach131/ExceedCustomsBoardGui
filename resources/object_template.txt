@@ -26,9 +26,9 @@
         "rotX": 0,
         "rotY": 0,
         "rotZ": 0,
-        "scaleX": 0.625000358,
-        "scaleY": 0.625000358,
-        "scaleZ": 0.625000358
+        "scaleX": ====BGUI_SCALE====,
+        "scaleY": ====BGUI_SCALE====,
+        "scaleZ": ====BGUI_SCALE====
       },
       "Nickname": "====BGUI_NICKNAME====",
       "Description": "",

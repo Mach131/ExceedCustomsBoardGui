@@ -23,6 +23,9 @@ OBJECT_TEMPLATE_PATH = path.join(bundle_dir, './resources/object_template.txt')
 SCRIPT_BODY_PATH = path.join(bundle_dir, './resources/script_body.txt')
 
 BUTTON_SIZE_FACTOR = 6.5
+REFERENCE_IMAGE_WIDTH = 1200
+REFERENCE_IMAGE_HEIGHT = 900
+BOARD_SCALE_FACTOR = 0.625 * REFERENCE_IMAGE_HEIGHT
 
 BGUI_SECTION_PREAMBLE = "-- ====BGUI Section: Preamble===="
 BGUI_SECTION_DEFINITIONS = "-- ====BGUI Section: Definitions===="
@@ -33,12 +36,14 @@ BGUI_SECTION_COLLECTIONS = "-- ====BGUI Section: Collections===="
 BGUI_SECTION_JSONS = "-- ====BGUI Section: Json===="
 BGUI_SECTION_BODY = "-- ====BGUI Section: Body===="
 
+BGUI_INSERT_SCALE = "====BGUI_SCALE===="
 BGUI_INSERT_NICKNAME = "====BGUI_NICKNAME===="
 BGUI_INSERT_IMAGE = "====BGUI_IMAGE===="
 BGUI_INSERT_SCRIPT = "====BGUI_SCRIPT===="
 
 PARSEDICT_NICKNAME = "board_nickname"
 PARSEDICT_IMAGE_URL = "board_image_url"
+PARSEDICT_SCALE = "board_scale"
 PARSEDICT_BUTTON_WIDTH = "default_button_width"
 PARSEDICT_BUTTON_HEIGHT = "default_button_height"
 PARSEDICT_CHAR_DEFS = "char_defs"
@@ -300,6 +305,7 @@ class BoardImageUpload(qw.QWidget):
                 board_json = json.load(f)["ObjectStates"][0]
                 board_nickname = board_json["Nickname"]
                 board_image_url = board_json["CustomImage"]["ImageURL"]
+                board_scale = board_json["Transform"]["scaleX"]
 
                 board_script : str = board_json["LuaScript"].split(BGUI_SECTION_PREAMBLE)[1]
                 board_script_preamble, board_script = board_script.split(BGUI_SECTION_DEFINITIONS)
@@ -312,7 +318,7 @@ class BoardImageUpload(qw.QWidget):
 
                 parse_version = 0
                 
-                parse_dict = {PARSEDICT_NICKNAME: board_nickname, PARSEDICT_IMAGE_URL: board_image_url}
+                parse_dict = {PARSEDICT_NICKNAME: board_nickname, PARSEDICT_IMAGE_URL: board_image_url, PARSEDICT_SCALE: board_scale}
                 for line in board_script_preamble.strip().splitlines():
                     ls = line.strip()
                     if ls.startswith(BOARD_VERSION_PREFIX):
@@ -1407,7 +1413,7 @@ class BoardClickWindow(qw.QDialog):
         self.y_spinner.setValue(int(abs_y))
 
 class SaveWindow(qw.QDialog):
-    def __init__(self, board_script, nickname, image_url, *args, **kwargs):
+    def __init__(self, board_script, nickname, image_url, board_scale, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
         self.setWindowTitle(f"Saving Board")
@@ -1438,12 +1444,25 @@ class SaveWindow(qw.QDialog):
         self.image_box = qw.QLineEdit()
         self.image_box.setText(image_url)
         layout_properties.addWidget(self.image_box)
+
         name_label = qw.QLabel("Object Name")
         layout_properties.addWidget(name_label)
         name_label.setToolTip("The name of the TTS board object.")
         self.nickname_box = qw.QLineEdit()
         self.nickname_box.setText(nickname)
         layout_properties.addWidget(self.nickname_box)
+
+        layout_properties.addWidget(qw.QLabel('Object Size Scale: '))
+        self.object_size_scale = board_scale
+        self.object_size_scale_spinner = qw.QSpinBox()
+        self.object_size_scale_spinner.wheelEvent = getScrollFn(self.object_size_scale_spinner.wheelEvent)
+        self.object_size_scale_spinner.setMinimum(1)
+        self.object_size_scale_spinner.setMaximum(10000)
+        self.object_size_scale_spinner.setSingleStep(10)
+        self.object_size_scale_spinner.setValue(self.object_size_scale)
+        self.object_size_scale_spinner.valueChanged.connect(self.update_object_size_scale)
+        layout_properties.addWidget(self.object_size_scale_spinner)
+        layout_properties.addWidget(qw.QLabel('%'))
 
         layout_properties.addStretch()
         layout.addLayout(layout_properties)
@@ -1458,6 +1477,9 @@ class SaveWindow(qw.QDialog):
         layout.addWidget(self.button_box)
         self.setLayout(layout)
 
+    def update_object_size_scale(self, new_scale):
+        self.object_size_scale = new_scale
+
 class MainWindow(qw.QMainWindow):
     def __init__(self):
         super().__init__()
@@ -1468,6 +1490,7 @@ class MainWindow(qw.QMainWindow):
 
         self.board_nickname = ""
         self.board_image_url = ""
+        self.board_scale = 100
 
         layout_sections = qw.QVBoxLayout()
 
@@ -1600,9 +1623,10 @@ class MainWindow(qw.QMainWindow):
         char_collection_map = parse_dict[PARSEDICT_CHAR_COLLECTIONS]
         char_json_map = parse_dict[PARSEDICT_CHAR_JSONS]
 
-        self.default_button_w = int(parse_dict[PARSEDICT_BUTTON_WIDTH] // BUTTON_SIZE_FACTOR)
+        button_size_ratio = REFERENCE_IMAGE_WIDTH / self.board_image.pixmap.width()
+        self.default_button_w = int(parse_dict[PARSEDICT_BUTTON_WIDTH] // (BUTTON_SIZE_FACTOR * button_size_ratio))
         self.default_button_w_spinner.setValue(self.default_button_w)
-        self.default_button_h = int(parse_dict[PARSEDICT_BUTTON_HEIGHT] // BUTTON_SIZE_FACTOR)
+        self.default_button_h = int(parse_dict[PARSEDICT_BUTTON_HEIGHT] // (BUTTON_SIZE_FACTOR * button_size_ratio))
         self.default_button_h_spinner.setValue(self.default_button_h)
 
         group_defs = []
@@ -1669,6 +1693,7 @@ class MainWindow(qw.QMainWindow):
         # Do at the end so update_board_image doesn't overwrite
         self.board_nickname = parse_dict[PARSEDICT_NICKNAME].replace("\\\"", "\"")
         self.board_image_url = parse_dict[PARSEDICT_IMAGE_URL]
+        self.board_scale = int((parse_dict[PARSEDICT_SCALE] / (BOARD_SCALE_FACTOR / self.board_image.pixmap.height())) * 100)
 
     def update_board_image(self):
         self.board_image_url = ""
@@ -1912,11 +1937,12 @@ class MainWindow(qw.QMainWindow):
                 "\n}"
             
             # Set preamble strings
+            button_size_ratio = REFERENCE_IMAGE_WIDTH / self.board_image.pixmap.width()
             script_preamble = \
                 f"board_image_factor = 11/12\n" + \
                 f"image_dimensions = Vector({self.board_image.pixmap.width()}, 0, {self.board_image.pixmap.height()})\n" + \
-                f"button_width = {int(self.default_button_w * BUTTON_SIZE_FACTOR)}\n" + \
-                f"button_height = {int(self.default_button_h * BUTTON_SIZE_FACTOR)}\n" + \
+                f"button_width = {int(self.default_button_w * BUTTON_SIZE_FACTOR * button_size_ratio)}\n" + \
+                f"button_height = {int(self.default_button_h * BUTTON_SIZE_FACTOR * button_size_ratio)}\n" + \
                 f"debug_button_visible = 0\n"
 
             # Assemble full script - prepend these fields with tags so they can be parsed later
@@ -1935,11 +1961,13 @@ class MainWindow(qw.QMainWindow):
             with open(SCRIPT_BODY_PATH, 'r') as f:
                 full_script += f.read()
 
-            save_dialog = SaveWindow(full_script, self.board_nickname, self.board_image_url)
+            save_dialog = SaveWindow(full_script, self.board_nickname, self.board_image_url, self.board_scale)
             if save_dialog.exec():
                 # Assemble full object
                 self.board_nickname = save_dialog.nickname_box.text().replace("\"", "\\\"")
                 self.board_image_url = save_dialog.image_box.text()
+                self.board_scale = save_dialog.object_size_scale
+                adjusted_scale = str((save_dialog.object_size_scale / 100) * (BOARD_SCALE_FACTOR / self.board_image.pixmap.height()))
 
                 board_script = json.dumps(full_script)
 
@@ -1951,6 +1979,8 @@ class MainWindow(qw.QMainWindow):
                         BGUI_INSERT_NICKNAME, self.board_nickname
                     ).replace(
                         BGUI_INSERT_IMAGE, self.board_image_url
+                    ).replace(
+                        BGUI_INSERT_SCALE, adjusted_scale
                     ).replace(
                         BGUI_INSERT_SCRIPT, board_script)
                 
